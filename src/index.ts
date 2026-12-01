@@ -153,7 +153,15 @@ async function run(): Promise<void> {
     let passed = true;
     let failureReason = '';
 
-    if (usePolicyEvaluation) {
+    const scannerErrored = result.exitCode !== QScannerExitCode.SUCCESS
+      && result.exitCode !== QScannerExitCode.POLICY_EVALUATION_DENY
+      && result.exitCode !== QScannerExitCode.POLICY_EVALUATION_AUDIT;
+
+    if (scannerErrored) {
+      // Without this a scanner failure yields no report, zero findings and a false pass
+      passed = false;
+      failureReason = `QScanner failed with exit code ${result.exitCode}; no scan results were produced`;
+    } else if (usePolicyEvaluation) {
       if (result.exitCode === QScannerExitCode.POLICY_EVALUATION_DENY) {
         passed = false;
         failureReason = 'Policy evaluation result: DENY';
