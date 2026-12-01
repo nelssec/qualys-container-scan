@@ -1,0 +1,65 @@
+name: E2E (published action)
+
+# Runs the published action (nelssec/qualys-container-scan@v1) end to end.
+# Needs the QUALYS_ACCESS_TOKEN secret and the QUALYS_POD variable.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Public image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan
+        id: scan
+        uses: nelssec/qualys-container-scan@v1
+        with:
+          qualys_access_token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
+          qualys_pod: ${{ vars.QUALYS_POD }}
+          image_id: alpine:3.15
+          platform: linux/amd64
+          max_critical: -1
+          max_high: -1
+          upload_sarif: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify outputs
+        env:
+          PASSED: ${{ steps.scan.outputs.scan_passed }}
+          COUNT: ${{ steps.scan.outputs.vulnerability_count }}
+          SARIF: ${{ steps.scan.outputs.sarif_path }}
+        run: |
+          echo "scan_passed=$PASSED vulnerability_count=$COUNT"
+          echo "sarif_path=$SARIF"
+          test "$PASSED" = "true"
+          test -s "$SARIF"
+          test "$COUNT" -gt 0
+          /tmp/qscanner-github/qscanner --version
+
+  missing-image:
+    name: Image that does not exist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scan
+        id: scan
+        uses: nelssec/qualys-container-scan@v1
+        with:
+          qualys_access_token: ${{ secrets.QUALYS_ACCESS_TOKEN }}
+          qualys_pod: ${{ vars.QUALYS_POD }}
+          image_id: nelssec/this-image-does-not-exist:nope
+          continue_on_error: true
+          upload_sarif: false
+      - name: Verify the scan was reported as failed
+        env:
+          PASSED: ${{ steps.scan.outputs.scan_passed }}
+        run: |
+          echo "scan_passed=$PASSED"
+          test "$PASSED" = "false"
